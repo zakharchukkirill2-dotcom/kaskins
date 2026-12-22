@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "kaskins",
+  "version": "${version}",
+  "name": "KaSkins",
+  "description": "Меню выбора скинов (наборов текстур) для брони, инструментов, предметов и интерфейса. Открывается по Right Shift.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["ru.kaskins.KaSkinsClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
