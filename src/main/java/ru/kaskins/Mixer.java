@@ -60,6 +60,7 @@ public final class Mixer {
 
         List<PackIndex.Pack> packs = PackIndex.get(mc);
         for (Map.Entry<String, String> e : selection.entrySet()) {
+            if (e.getKey().startsWith("_")) continue;
             PackIndex.Pack found = null;
             for (PackIndex.Pack p : packs) {
                 if (p.key.equals(e.getValue())) found = p;
