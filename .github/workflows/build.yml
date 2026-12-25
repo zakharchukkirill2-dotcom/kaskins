@@ -7,10 +7,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack built-in pack
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate skins
         run: |
-          mkdir -p src/main/resources/resourcepacks/kaskins_blue
-          unzip -q tools/source_pack.zip -d src/main/resources/resourcepacks/kaskins_blue
+          pip install pillow
+          python tools/gen_skins.py
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
