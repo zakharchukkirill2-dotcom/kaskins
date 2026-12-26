@@ -79,25 +79,25 @@ public final class PackIndex {
     }
 
     static {
-        PREVIEW_SPECS.put("totem", List.of(item("totem_of_undying")));
-        PREVIEW_SPECS.put("armor_netherite", List.of(tierGear("netherite", "helmet"), tierGear("netherite", "chestplate"), tierGear("netherite", "leggings")));
-        PREVIEW_SPECS.put("armor_diamond", List.of(tierGear("diamond", "helmet"), tierGear("diamond", "chestplate"), tierGear("diamond", "leggings")));
-        PREVIEW_SPECS.put("sword", List.of(item("diamond_sword"), item("netherite_sword")));
-        PREVIEW_SPECS.put("axe", List.of(item("diamond_axe"), item("netherite_axe")));
-        PREVIEW_SPECS.put("tools", List.of(gear("pickaxe"), gear("shovel"), gear("hoe")));
-        PREVIEW_SPECS.put("mace", List.of(item("mace")));
-        PREVIEW_SPECS.put("items", List.of(item("golden_apple"), item("enchanted_golden_apple"), item("ender_pearl")));
-        PREVIEW_SPECS.put("fire", List.of(new String[]{"textures/block/fire_0.png"}));
-        PREVIEW_SPECS.put("glint", List.of(new String[]{"textures/misc/enchanted_glint_item.png"}));
-        PREVIEW_SPECS.put("particles", List.of(new String[]{"textures/particle/critical_hit.png"}));
-        PREVIEW_SPECS.put("grass", List.of(new String[]{"textures/colormap/grass.png"}));
-        PREVIEW_SPECS.put("sky", List.of(new String[]{"textures/environment/sun.png"}));
-        PREVIEW_SPECS.put("hud", List.of(
+        PREVIEW_SPECS.put("totem", List.<String[]>of(item("totem_of_undying")));
+        PREVIEW_SPECS.put("armor_netherite", List.<String[]>of(tierGear("netherite", "helmet"), tierGear("netherite", "chestplate"), tierGear("netherite", "leggings")));
+        PREVIEW_SPECS.put("armor_diamond", List.<String[]>of(tierGear("diamond", "helmet"), tierGear("diamond", "chestplate"), tierGear("diamond", "leggings")));
+        PREVIEW_SPECS.put("sword", List.<String[]>of(item("diamond_sword"), item("netherite_sword")));
+        PREVIEW_SPECS.put("axe", List.<String[]>of(item("diamond_axe"), item("netherite_axe")));
+        PREVIEW_SPECS.put("tools", List.<String[]>of(gear("pickaxe"), gear("shovel"), gear("hoe")));
+        PREVIEW_SPECS.put("mace", List.<String[]>of(item("mace")));
+        PREVIEW_SPECS.put("items", List.<String[]>of(item("golden_apple"), item("enchanted_golden_apple"), item("ender_pearl")));
+        PREVIEW_SPECS.put("fire", List.<String[]>of(new String[]{"textures/block/fire_0.png"}));
+        PREVIEW_SPECS.put("glint", List.<String[]>of(new String[]{"textures/misc/enchanted_glint_item.png"}));
+        PREVIEW_SPECS.put("particles", List.<String[]>of(new String[]{"textures/particle/critical_hit.png"}));
+        PREVIEW_SPECS.put("grass", List.<String[]>of(new String[]{"textures/colormap/grass.png"}));
+        PREVIEW_SPECS.put("sky", List.<String[]>of(new String[]{"textures/environment/sun.png"}));
+        PREVIEW_SPECS.put("hud", List.<String[]>of(
                 new String[]{"textures/gui/sprites/hud/heart/full.png"},
                 new String[]{"textures/gui/sprites/hud/food_full.png"},
                 new String[]{"textures/gui/sprites/hud/armor_full.png"}));
         PREVIEW_SPECS.put("inventory", List.<String[]>of(new String[]{"textures/gui/container/inventory.png"}));
-        PREVIEW_SPECS.put("menu", List.of(
+        PREVIEW_SPECS.put("menu", List.<String[]>of(
                 new String[]{"textures/gui/sprites/widget/button.png"},
                 new String[]{"textures/gui/sprites/widget/button_highlighted.png"}));
     }
