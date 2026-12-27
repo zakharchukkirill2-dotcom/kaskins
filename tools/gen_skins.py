@@ -596,25 +596,419 @@ def size_category():
         ImageDraw.Draw(cv).text((6, 46), f"× {f}", font=lab, fill=(237, 235, 250, 255)); sk.preview(cv)
 
 # ================================================================== запуск
+# ================================================================== КОНСТРУКТОР КЛИНКОВ И ТОПОРОВ
+SQ2 = math.sqrt(2)
+GRIPS = {"brown": [(58, 36, 18), (112, 72, 36)], "black": [(14, 14, 20), (44, 44, 58)], "red": [(90, 10, 20), (170, 30, 40)],
+         "white": [(160, 165, 180), (235, 238, 248)], "gold": [(120, 80, 10), (230, 175, 40)], "blue": [(14, 30, 80), (40, 80, 170)],
+         "green": [(10, 60, 30), (30, 130, 70)], "purple": [(40, 15, 80), (110, 60, 190)]}
+
+def su(px, py):
+    """координаты вдоль оси меча (s) и поперёк (u) для центра пикселя"""
+    return (px - py + 13) / SQ2, (px + py - 16) / SQ2
+
+def outline_pass(canvas_px, outline, size=16):
+    out = dict(canvas_px)
+    for (x, y) in list(canvas_px):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = (x + dx, y + dy)
+            if q not in canvas_px and 0 <= q[0] < size and 0 <= q[1] < size: out[q] = outline
+    return out
+
+def to_img(pxs, alpha=255):
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for (x, y), c in pxs.items(): img.putpixel((x, y), tuple(c[:3]) + (alpha,))
+    return img
+
+def blade_profile(spec, sn):
+    """половина ширины клинка hw, смещение центра cu и признак зубьев в зависимости от sn (0..1 вдоль клинка)"""
+    k = spec.get("w", 2); kind = spec.get("blade", "straight")
+    base = k * 0.707 / 2 - 0.02
+    cu = 0.354 if k % 2 == 0 else 0.0
+    hw = base; teeth = 0
+    taper = 0.2 if kind != "crystal" else 0.12
+    if sn > 1 - taper: hw = base * max(0.0, (1 - sn) / taper) * 0.85 + 0.02
+    if kind == "katana": cu += spec.get("curve", 1.3) * sn ** 2
+    elif kind == "saber": cu += spec.get("curve", 1.8) * sn ** 2; hw = base * (1 - 0.3 * sn) if sn < 1 - taper else hw
+    elif kind == "flame": cu += 0.75 * math.sin(sn * 9); hw = base * (0.8 + 0.5 * math.sin(sn * 6) ** 2) if sn < 0.93 else hw
+    elif kind == "bolt": cu += 1.05 * (2 * abs((sn * 3.2) % 1 - 0.5) - 0.5) * 2
+    elif kind == "leaf": hw = (base * 0.55 + base * 0.9 * math.sin(math.pi * min(1, sn / 0.95))) if sn < 0.95 else 0.05
+    elif kind == "serrated": teeth = 1
+    elif kind == "thin": hw = base * 0.7 if sn < 1 - taper else hw
+    return max(0.05, hw), cu, teeth
+
+def sword_img(spec):
+    ramp = pal(spec["ramp"]); acc = spec.get("accent") or accent(spec["ramp"]); gramp = pal(spec.get("gramp", "gold"))
+    gkind = spec.get("guard", "bar"); grip = GRIPS[spec.get("grip", "brown")]
+    L = spec.get("len", 18.4); s0 = 6.4          # начало клинка
+    px = {}
+    # рукоять и навершие
+    for y in range(16):
+        for x in range(16):
+            s, u = su(x + 0.5, y + 0.5)
+            if 0.4 <= s < s0 - 0.6 and abs(u - 0.0) <= 0.75 and abs(u) < 0.8:
+                px[(x, y)] = grip[(int(s) % 2)] if spec.get("wrap", True) else grip[1]
+    for (x, y) in ((1, 14), (0, 15)):
+        px[(x, y)] = ramp_color(gramp, 0.75) if spec.get("pommel", "ball") == "ball" else tuple(acc)
+    if spec.get("pommel") == "none": px.pop((0, 15), None)
+    # гарда
+    gw = {"bar": 2.4, "wings": 3.2, "round": 2.1, "none": 0.0, "cross": 3.0, "long": 3.8}.get(gkind, 2.4)
+    if gkind != "none":
+        for y in range(16):
+            for x in range(16):
+                s, u = su(x + 0.5, y + 0.5)
+                sc = s0 - 0.3
+                if gkind == "wings": sc += 0.8 * (abs(u) / gw) ** 1.5 * 1.4
+                if gkind == "round":
+                    if (s - sc) ** 2 + (u * 1.0) ** 2 <= gw ** 2 * 0.45 and s - sc > -1.4: px[(x, y)] = ramp_color(gramp, 0.45 + 0.4 * (-u / gw))
+                    continue
+                if abs(s - sc) <= 0.62 and abs(u) <= gw: px[(x, y)] = ramp_color(gramp, 0.5 + 0.35 * (-u / gw) + 0.1 * (1 if abs(u) < 0.5 else 0))
+    # клинок
+    stripes = spec.get("stripes")
+    for y in range(16):
+        for x in range(16):
+            s, u = su(x + 0.5, y + 0.5)
+            if s < s0 + 0.35 or s > L + spec.get("over", 0.4): continue
+            sn = (s - s0) / (L - s0)
+            if sn > 1: continue
+            hw, cu, teeth = blade_profile(spec, max(0, sn))
+            d = u - cu
+            if teeth and d > 0: hw += 0.55 * (1 if int(s * 1.3) % 2 == 0 else 0)
+            if abs(d) <= hw:
+                v = max(-1.0, min(1.0, d / max(hw, 0.3)))
+                t = 0.6 - 0.32 * v + 0.12 * (sn - 0.5)
+                if abs(v) < 0.34 and spec.get("w", 2) >= 3: t += 0.18
+                if spec.get("blade") == "crystal": t += 0.25 * (((int(s) // 2) % 2) - 0.5)
+                c = ramp_color(ramp, t)
+                if stripes: c = ramp_color(pal(stripes), t) if int(s / 1.6) % 2 == 0 else c
+                if spec.get("glow") and abs(d) < 0.45 and 0.1 < sn < 0.94: c = tuple(acc)
+                px[(x, y)] = c
+    if spec.get("runes"):
+        rnd = random.Random(spec["id"])
+        for (x, y), c in list(px.items()):
+            s, u = su(x + 0.5, y + 0.5)
+            if s > s0 + 1 and rnd.random() < 0.16: px[(x, y)] = tuple(acc)
+    out = outline_pass(px, scale_c(ramp[0], 0.3))
+    img = to_img(out)
+    if spec.get("sparkle"):
+        for q in ((15, 0), (13, 0), (15, 2)):
+            if img.getpixel(q)[3] == 0: img.putpixel(q, tuple(acc) + (255,))
+    if spec.get("alpha"): img = Image.eval(img, lambda v: v) ; img.putalpha(img.getchannel("A").point(lambda a: int(a * spec["alpha"])))
+    return img
+
+def glove_img(pid):
+    ramp = pal(pid); img = Image.new("RGBA", (16, 16), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    d.ellipse((2, 1, 12, 9), fill=ramp[2] + (255,)); d.ellipse((9, 4, 14, 9), fill=ramp[3] + (255,))
+    d.rectangle((4, 8, 10, 13), fill=ramp[1] + (255,)); d.rectangle((3, 12, 11, 14), fill=(240, 240, 250, 255))
+    for (x, y) in ((4, 3), (5, 2), (4, 4)): img.putpixel((x, y), ramp[4] + (255,))
+    pxs = {(x, y): img.getpixel((x, y)) for x in range(16) for y in range(16) if img.getpixel((x, y))[3]}
+    return to_img(outline_pass(pxs, scale_c(ramp[0], 0.3)))
+
+SWORDS = [
+ dict(id="katana", name="Катана", ramp="silver", blade="katana", w=2, guard="round", gramp="gold", grip="black"),
+ dict(id="rapier", name="Рапира", ramp="silver", blade="thin", w=2, guard="round", gramp="gold", grip="red", len=18.8),
+ dict(id="claymore", name="Клеймор", ramp="silver", blade="straight", w=4, guard="bar", gramp="wither", grip="brown", len=17.6),
+ dict(id="crystal", name="Кристальный", ramp="ice", blade="crystal", w=3, guard="wings", gramp="silver", grip="blue", sparkle=True),
+ dict(id="flame", name="Пламя", ramp="ember", blade="flame", w=3, guard="wings", gramp="gold", grip="black"),
+ dict(id="icicle", name="Ледяной шип", ramp="ice", blade="thin", w=2, guard="none", grip="blue", len=18.8, sparkle=True),
+ dict(id="neon", name="Неоновый", ramp="wither", blade="straight", w=3, guard="bar", gramp="neon", grip="black", glow=True, accent=(0, 255, 200)),
+ dict(id="knight", name="Тёмный рыцарь", ramp="wither", blade="straight", w=3, guard="wings", gramp="void", grip="purple", runes=True),
+ dict(id="saw", name="Зубчатый", ramp="blood", blade="serrated", w=3, guard="bar", gramp="wither", grip="black"),
+ dict(id="saber", name="Сабля", ramp="gold", blade="saber", w=3, guard="round", gramp="gold", grip="red"),
+ dict(id="dagger", name="Кинжал", ramp="silver", blade="straight", w=3, guard="bar", gramp="gold", grip="brown", len=13.2),
+ dict(id="leaf", name="Лозовый", ramp="emerald", blade="leaf", w=4, guard="round", gramp="mint", grip="green"),
+ dict(id="star", name="Звёздный", ramp="violet", blade="straight", w=3, guard="cross", gramp="gold", grip="purple", glow=True, sparkle=True),
+ dict(id="bolt", name="Молния", ramp="gold", blade="bolt", w=2, guard="bar", gramp="wither", grip="black", glow=True, accent=(255, 255, 255)),
+ dict(id="candy", name="Леденец", ramp="blood", blade="straight", w=3, guard="round", gramp="silver", grip="white", stripes="silver"),
+ dict(id="bone", name="Костяной", ramp="silver", blade="serrated", w=3, guard="none", grip="red", pommel="none", accent=(230, 225, 200)),
+ dict(id="teal", name="Бирюзовый", ramp="ocean", blade="straight", w=3, guard="bar", gramp="mint", grip="blue", glow=True),
+ dict(id="sunset", name="Закатный", ramp="sunset", blade="katana", w=3, guard="bar", gramp="gold", grip="brown", curve=0.8),
+ dict(id="sakura", name="Сакура", ramp="sakura", blade="katana", w=2, guard="round", gramp="silver", grip="white", sparkle=True),
+ dict(id="goldblade", name="Золотой клинок", ramp="gold", blade="straight", w=4, guard="wings", gramp="gold", grip="red"),
+ dict(id="ghost", name="Призрак", ramp="mint", blade="thin", w=3, guard="none", grip="white", alpha=0.78, sparkle=True),
+ dict(id="magma", name="Магма", ramp="wither", blade="straight", w=3, guard="bar", gramp="ember", grip="black", runes=True, accent=(255, 150, 40)),
+ dict(id="night", name="Ночной клинок", ramp="night", blade="straight", w=3, guard="wings", gramp="silver", grip="blue", glow=True, accent=(130, 170, 255)),
+ dict(id="glove", name="Перчатка", special="glove", ramp="blood"),
+]
+TIERS = ("wooden", "stone", "iron", "golden", "diamond", "netherite")
+
+def sword_category():
+    for i, spec in enumerate(SWORDS):
+        sk = Skin("sword", i, spec["id"], spec["name"])
+        img = glove_img(spec["ramp"]) if spec.get("special") == "glove" else sword_img(spec)
+        for t in TIERS: sk.save_png(f"{ICON}/{t}_sword.png", img)
+        sk.preview(icons_preview([img], 4, 1))
+
+# ---- топоры
+def axe_img(spec):
+    ramp = pal(spec["ramp"]); acc = accent(spec["ramp"]); grip = GRIPS[spec.get("grip", "brown")]
+    kind = spec["head"]; sh = spec.get("sh", 13.4); px = {}
+    for y in range(16):
+        for x in range(16):
+            s, u = su(x + 0.5, y + 0.5)
+            if 0.2 <= s <= sh + 3.4 and abs(u) < 0.45: px[(x, y)] = grip[int(s) % 2]
+    for y in range(16):
+        for x in range(16):
+            s, u = su(x + 0.5, y + 0.5)
+            s0, s1 = sh - 4.4, sh + 3.4; sn = (s - s0) / (s1 - s0)
+            if not (0 <= sn <= 1): continue
+            if kind == "wedge": uw = 1.2 + 3.4 * sn
+            elif kind == "crescent": uw = 0.9 + 3.6 * math.sin(math.pi * sn) ** 0.8
+            elif kind == "double": uw = 0.9 + 3.4 * math.sin(math.pi * sn) ** 0.8
+            elif kind == "cleaver": uw = 3.4 if 0.08 < sn < 0.92 else 1.8
+            elif kind == "crystal": uw = 3.6 * (1 - abs(2 * sn - 1)) + 0.5
+            elif kind == "tomahawk": uw = 2.0 + 1.6 * math.sin(math.pi * min(1, sn * 1.1)) ** 1.5
+            else: uw = 3
+            uw *= 1.45
+            lo, hi = (-uw, 0.6) if kind != "double" else (-uw, uw)
+            if lo <= u <= hi:
+                edge = (u - lo) / max(0.01, (hi - lo)) if kind != "double" else (abs(u) / uw)
+                t = 0.35 + 0.5 * (1 - edge) if kind != "double" else 0.35 + 0.5 * edge
+                if kind == "crystal": t += 0.2 * (((int(s * 1.2)) % 2) - 0.5)
+                c = ramp_color(ramp, 1.0 - abs(u) / (uw + 0.01) * 0.0 - (0.35 if u > -0.3 and kind != "double" else 0.0) - 0.2 * (1 - sn) + (0.15 if abs(u) > uw - 0.9 else 0.0)) if kind != "crystal" else ramp_color(ramp, t)
+                if spec.get("glow") and abs(abs(u) - uw * 0.6) < 0.4: c = tuple(acc)
+                px[(x, y)] = c
+    out = outline_pass(px, scale_c(ramp[0], 0.3))
+    return to_img(out)
+
+AXES = [
+ dict(id="wedge", name="Колун", ramp="silver", head="wedge"),
+ dict(id="crescent", name="Полумесяц", ramp="ice", head="crescent"),
+ dict(id="double", name="Двусторонний", ramp="gold", head="double", grip="red"),
+ dict(id="cleaver", name="Тесак", ramp="wither", head="cleaver", grip="black"),
+ dict(id="crystal", name="Кристальный", ramp="violet", head="crystal", grip="purple", glow=True),
+ dict(id="tomahawk", name="Томагавк", ramp="emerald", head="tomahawk", grip="green"),
+ dict(id="ember", name="Магма", ramp="ember", head="crescent", grip="black", glow=True),
+ dict(id="ocean", name="Прилив", ramp="ocean", head="wedge", grip="blue"),
+ dict(id="blood", name="Палач", ramp="blood", head="double", grip="black"),
+ dict(id="sakura", name="Сакура", ramp="sakura", head="crescent", grip="white"),
+ dict(id="void", name="Пустота", ramp="void", head="crystal", grip="purple", glow=True),
+ dict(id="neon", name="Неон", ramp="neon", head="cleaver", grip="black", glow=True),
+ dict(id="night", name="Ночь", ramp="night", head="tomahawk", grip="blue"),
+ dict(id="sun", name="Закат", ramp="sunset", head="wedge", grip="brown"),
+]
+
+def axe_category():
+    for i, spec in enumerate(AXES):
+        sk = Skin("axe", i, spec["id"], spec["name"]); img = axe_img(spec)
+        for t in TIERS: sk.save_png(f"{ICON}/{t}_axe.png", img)
+        sk.preview(icons_preview([img], 4, 1))
+
+# ================================================================== СТИЛИ: узоры поверх перекраски
+def _hash(x, y, seed=0):
+    h = (x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    h = (h ^ (h >> 13)) * 1274126177 & 0xFFFFFFFF
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
+
+def style_mask(style, seed=0):
+    rnd = random.Random(seed); lat = [[rnd.random() for _ in range(9)] for _ in range(9)]
+    def n(x, y):
+        fx, fy = (x % 16) / 16 * 8, (y % 16) / 16 * 8; x0, y0 = int(fx), int(fy); tx, ty = fx - x0, fy - y0
+        a = lat[y0][x0] * (1 - tx) + lat[y0][x0 + 1] * tx; b = lat[y0 + 1][x0] * (1 - tx) + lat[y0 + 1][x0 + 1] * tx
+        return a * (1 - ty) + b * ty
+    def f(x, y):
+        if style == "stripes": return 1.0 if (y // 2) % 2 == 0 else 0.0
+        if style == "vstripes": return 1.0 if (x // 2) % 2 == 0 else 0.0
+        if style == "diag": return 1.0 if ((x + y) // 2) % 2 == 0 else 0.0
+        if style == "checker": return 1.0 if ((x // 2) + (y // 2)) % 2 == 0 else 0.0
+        if style == "dots": return 1.0 if (x % 3 == 1 and y % 3 == 1) else 0.0
+        if style == "gradient": return max(0.0, min(1.0, (y % 16) / 15.0))
+        if style == "flame": return 1.0 if ((y % 16) / 15.0) * 1.6 - 0.35 + (n(x, y) - 0.5) * 1.1 > 0.5 else 0.0
+        if style == "scales": return 1.0 if ((x + (2 if (y // 2) % 2 else 0)) % 4 < 2 and y % 2 == 0) else 0.0
+        if style == "camo": return 1.0 if n(x, y) > 0.55 else 0.0
+        if style == "runes": return 1.0 if _hash(x, y, seed) < 0.13 else 0.0
+        return 0.0
+    return f
+
+def recolor_ex(img, ramp, thr=60, ramp2=None, style=None, seed=0, handle_ramp=None, glow=None, glow_n=0, dark=1.0):
+    ramp = [scale_c(c, dark) for c in ramp]; ramp2 = [scale_c(c, dark) for c in ramp2] if ramp2 else None
+    mask = style_mask(style, seed) if style and style != "holo" else None
+    outline = scale_c(ramp[0], 0.3)
+    px = {(x, y): img.getpixel((x, y)) for x in range(img.width) for y in range(img.height) if img.getpixel((x, y))[3]}
+    head = {p: c for p, c in px.items() if not (handle_ramp is not None and is_handle(c)) and lum(c) > thr}
+    if not head: return img
+    ls = [lum(c) for c in head.values()]; lo, hi = min(ls), max(ls)
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    for p, c in px.items():
+        if p in head:
+            t = (lum(c) - lo) / max(1, hi - lo); col = ramp_color(ramp, t)
+            if style == "holo":
+                r, g, b = colorsys.hsv_to_rgb(((p[0] + p[1]) * 0.05) % 1.0, 0.55, 0.35 + 0.65 * t); col = (int(r * 255), int(g * 255), int(b * 255))
+            elif mask and ramp2:
+                m = mask(p[0], p[1])
+                if m: col = tuple(int(v) for v in lerp(col, ramp_color(ramp2, t), m))
+        elif handle_ramp is not None and is_handle(c):
+            col = ramp_color(handle_ramp, max(0, min(1, (lum(c) - 55) / 110)))
+        else: col = outline
+        out.putpixel(p, tuple(col) + (255,))
+    if glow:
+        for q in sorted(head, key=lambda q: -lum(head[q]))[:glow_n]: out.putpixel(q, tuple(glow) + (255,))
+    return out
+
+def restyle_worn(img, ramp, ramp2, style, seed, dark):
+    ramp = [scale_c(c, dark) for c in ramp]; ramp2 = [scale_c(c, dark) for c in ramp2]
+    mask = style_mask(style, seed) if style != "holo" else None
+    cols = [lum(c) for c in ramp]; lo, hi = min(cols), max(cols)
+    out = img.copy()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = img.getpixel((x, y))
+            if not a: continue
+            t = max(0.0, min(1.0, (lum((r, g, b)) - lo) / max(1, hi - lo)))
+            if style == "holo":
+                rr_, gg, bb = colorsys.hsv_to_rgb(((x + y) * 0.035) % 1.0, 0.5, 0.3 + 0.7 * t); out.putpixel((x, y), (int(rr_ * 255), int(gg * 255), int(bb * 255), 255)); continue
+            m = mask(x, y)
+            if m: out.putpixel((x, y), tuple(int(v) for v in lerp((r, g, b), ramp_color(ramp2, t), m)) + (255,))
+    return out
+
+STYLE_SKINS = [  # id, название, основной цвет, второй цвет, узор, цвет рукояти
+    ("yakuza", "Якудза", "wither", "blood", "stripes", "black"), ("silver", "Сталь", "silver", "ice", "gradient", "brown"),
+    ("void", "Пустота", "void", "neon", "runes", "purple"), ("poppy", "Мак", "blood", "wither", "dots", "black"),
+    ("camo", "Камуфляж", "emerald", "wither", "camo", "green"), ("sunset", "Закат", "sunset", "violet", "gradient", "brown"),
+    ("candy", "Леденец", "candy", "silver", "stripes", "white"), ("crystal", "Кристалл", "ice", "violet", "checker", "blue"),
+    ("lava", "Лава", "wither", "ember", "flame", "black"), ("scales", "Чешуя", "ocean", "mint", "scales", "blue"),
+    ("holo", "Голограмма", "silver", "silver", "holo", "white"), ("neon", "Неон", "wither", "neon", "vstripes", "black"),
+    ("dragon", "Дракон", "gold", "blood", "diag", "red"), ("sakura", "Сакура", "sakura", "silver", "dots", "white"),
+]
+
+def armor_category2(tier):
+    cat = f"armor_{tier}"; dark = 1.0 if tier == "diamond" else 0.6
+    for i, (sid, name, p1, p2, style, _) in enumerate(STYLE_SKINS):
+        sk = Skin(cat, i, sid, name); r1, r2, acc = pal(p1), pal(p2), accent(p2)
+        prev = []
+        for piece in ("helmet", "chestplate", "leggings", "boots"):
+            im = recolor_ex(base_img(f"{ICON}/diamond_{piece}.png"), r1, 38, r2, style, i, None, acc if tier == "netherite" else None, 2, dark)
+            sk.save_png(f"{ICON}/{tier}_{piece}.png", im)
+            if piece != "boots": prev.append(im)
+        worn, legs = armor_worn(r1, acc, dark)
+        sk.save_png(f"{A}/textures/entity/equipment/humanoid/{tier}.png", restyle_worn(worn, r1, r2, style, i, dark))
+        sk.save_png(f"{A}/textures/entity/equipment/humanoid_leggings/{tier}.png", restyle_worn(legs, r1, r2, style, i, dark))
+        sk.preview(icons_preview(prev, 2, 3))
+
+def tools_category2():
+    for i, (sid, name, p1, p2, style, grip) in enumerate(STYLE_SKINS):
+        sk = Skin("tools", i, sid, name); r1, r2 = pal(p1), pal(p2); g = GRIPS[grip]; hr = [g[0], lerp(g[0], g[1], 0.5), g[1]]
+        prev = []
+        for n in ("pickaxe", "shovel", "hoe"):
+            im = recolor_ex(base_img(f"{ICON}/diamond_{n}.png"), r1, 60, r2, style, i, hr)
+            for t in TIERS: sk.save_png(f"{ICON}/{t}_{n}.png", im)
+            prev.append(im)
+        sk.preview(icons_preview(prev, 2, 3))
+
+def mace_category2():
+    for i, (sid, name, p1, p2, style, _) in enumerate(STYLE_SKINS):
+        sk = Skin("mace", i, sid, name)
+        m = recolor_ex(base_img(f"{ICON}/mace.png"), pal(p1), 35, pal(p2), style, i, None, accent(p2), 3)
+        sk.save_png(f"{ICON}/mace.png", m); sk.preview(icons_preview([m], 4, 1))
+
+def items_category2():
+    for i, (sid, name, p1, p2, style, _) in enumerate(STYLE_SKINS):
+        sk = Skin("items", i, sid, name); r1, r2, acc = pal(p1), pal(p2), accent(p2); imgs = []
+        for n, g in (("golden_apple", 0), ("enchanted_golden_apple", 2), ("ender_pearl", 2)):
+            im = recolor_ex(base_img(f"{ICON}/{n}.png"), r1, 35, r2, style, i, None, acc if g else None, g)
+            sk.save_png(f"{ICON}/{n}.png", im); imgs.append(im)
+        for rel in (f"{A}/models/item/enchanted_golden_apple.json", f"{A}/items/enchanted_golden_apple.json",
+                    f"{A}/models/item/ender_pearl.json", f"{A}/items/ender_pearl.json"):
+            if base_exists(rel): sk.copy(rel, os.path.join(BASE, rel))
+        sk.preview(icons_preview(imgs, 2, 3))
+
+# ---- тотемы: больше форм
+def more_shapes():
+    def ghost(d):
+        d.ellipse((2, 0, 13, 9), fill=255); d.rectangle((2, 5, 13, 12), fill=255)
+        d.polygon([(2, 12), (4, 15), (6, 12), (8, 15), (10, 12), (12, 15), (13, 12)], fill=255)
+    def skull(d):
+        d.ellipse((1, 0, 14, 10), fill=255); d.rectangle((4, 8, 11, 14), fill=255)
+    return {
+        "flame": lambda d: d.polygon([(8, 0), (10.5, 4.5), (13, 8.5), (12, 12.5), (8, 15), (4, 12.5), (3, 8.5), (5.5, 5), (6.5, 8), (7.5, 4)], fill=255),
+        "bolt": lambda d: d.polygon([(10, 0), (3, 8.5), (7, 8.5), (5, 15), (13, 6), (8.5, 6)], fill=255),
+        "ghost": ghost, "skull": skull,
+        "eye": lambda d: d.ellipse((0, 3, 15, 12), fill=255),
+    }
+
+def decorate(img, shape, ramp):
+    dark = scale_c(ramp[0], 0.25) + (255,)
+    if shape in ("ghost", "skull"):
+        for q in ((5, 5), (6, 5), (5, 6), (9, 5), (10, 5), (10, 6)): img.putpixel(q, dark)
+        if shape == "skull":
+            for q in ((7, 9), (8, 9), (6, 11), (9, 11), (7, 12), (8, 12)): img.putpixel(q, dark)
+        else:
+            for q in ((7, 8), (8, 8)): img.putpixel(q, dark)
+    if shape == "eye":
+        for x in range(5, 11):
+            for y in range(5, 11):
+                if (x - 7.5) ** 2 + (y - 7.5) ** 2 <= 9: img.putpixel((x, y), tuple(ramp[4]) + (255,))
+        for x in range(6, 10):
+            for y in range(6, 10):
+                if (x - 7.5) ** 2 + (y - 7.5) ** 2 <= 3.5: img.putpixel((x, y), dark)
+    return img
+
+def totem_category2():
+    names = {"heart": "Сердце", "gem": "Кристалл", "star": "Звезда", "shield": "Щит", "drop": "Капля", "crown": "Корона", "shard": "Осколок",
+             "cross": "Крест", "flame": "Пламя", "bolt": "Молния", "ghost": "Призрак", "skull": "Череп", "eye": "Око"}
+    combos = [("heart", "ice"), ("gem", "emerald"), ("star", "gold"), ("shield", "silver"), ("drop", "ocean"), ("crown", "gold"), ("shard", "violet"),
+              ("cross", "blood"), ("flame", "ember"), ("bolt", "gold"), ("ghost", "mint"), ("skull", "wither"), ("eye", "violet"), ("heart", "sakura"),
+              ("gem", "void"), ("star", "neon"), ("flame", "ice"), ("skull", "silver"), ("ghost", "sakura"), ("bolt", "neon"), ("eye", "emerald"), ("crown", "night")]
+    shapes = dict(SHAPES); shapes.update(more_shapes())
+    for i, (shape, pid) in enumerate(combos):
+        sk = Skin("totem", i, f"{shape}_{pid}", f"{names[shape]}: {pname(pid)}")
+        im = shade_shape(poly_mask(shapes[shape]), pal(pid), accent(pid), glow_center=shape not in ("ghost", "skull", "eye"))
+        im = decorate(im, shape, pal(pid))
+        sk.save_png(f"{ICON}/totem_of_undying.png", im); sk.preview(icons_preview([im], 4, 1))
+
+# ---- небо: необычные солнца и луны
+def sky_category2():
+    defs = [("rays", "Лучистое", "gold", "silver", "plain"), ("ring", "Кольцо", "ice", "ice", "ring"), ("heart", "Сердечное", "sakura", "sakura", "plain"),
+            ("eclipse", "Затмение", "ember", "wither", "craters"), ("neon", "Неоновое", "neon", "violet", "ring"), ("mint", "Мятное", "mint", "mint", "craters"),
+            ("blood", "Кровавое", "blood", "blood", "plain"), ("candy", "Карамельное", "candy", "candy", "dots"), ("void", "Пустота", "violet", "void", "ring"),
+            ("star", "Звезда", "gold", "gold", "dots")]
+    for i, (sid, name, sp, mp, mstyle) in enumerate(defs):
+        sk = Skin("sky", i, sid, name); sr, mr = pal(sp), pal(mp)
+        sun = Image.new("RGBA", (32, 32), (0, 0, 0, 0)); d = ImageDraw.Draw(sun)
+        if sid == "rays":
+            for k in range(8):
+                a = k * math.pi / 4; d.line((15.5 + 9 * math.cos(a), 15.5 + 9 * math.sin(a), 15.5 + 15 * math.cos(a), 15.5 + 15 * math.sin(a)), fill=sr[3] + (255,), width=2)
+            d.ellipse((8, 8, 23, 23), fill=sr[4] + (255,)); d.ellipse((10, 10, 21, 21), fill=sr[3] + (255,))
+        elif sid == "ring":
+            d.ellipse((2, 2, 29, 29), outline=sr[3] + (255,), width=2); d.ellipse((8, 8, 23, 23), fill=sr[4] + (255,))
+        elif sid == "heart":
+            d.ellipse((4, 6, 16, 18), fill=sr[3] + (255,)); d.ellipse((15, 6, 27, 18), fill=sr[3] + (255,)); d.polygon([(4, 14), (27, 14), (15.5, 28)], fill=sr[3] + (255,))
+            d.ellipse((8, 9, 14, 14), fill=sr[4] + (255,))
+        elif sid == "eclipse":
+            d.ellipse((1, 1, 30, 30), fill=sr[2] + (70,)); d.ellipse((6, 6, 25, 25), fill=sr[3] + (255,)); d.ellipse((9, 8, 28, 27), fill=(8, 8, 14, 255))
+        elif sid == "star":
+            d.polygon(star_pts(15.5, 16.3, 15, 6.5), fill=sr[3] + (255,)); d.polygon(star_pts(15.5, 16.3, 9, 4), fill=sr[4] + (255,))
+        elif sid == "candy":
+            d.ellipse((3, 3, 28, 28), fill=sr[3] + (255,))
+            for r_ in (11, 7, 3): d.ellipse((15.5 - r_, 15.5 - r_, 15.5 + r_, 15.5 + r_), fill=(sr[4] if r_ % 8 == 3 else sr[2]) + (255,))
+        else:
+            d.ellipse((6, 6, 25, 25), fill=sr[4] + (255,)); d.ellipse((2, 2, 29, 29), outline=sr[3] + (140,), width=2)
+        sk.save_png(f"{A}/textures/environment/sun.png", sun)
+        moon = Image.new("RGBA", (128, 64), (0, 0, 0, 0))
+        rnd = random.Random(i)
+        for idx in range(8):
+            ang = idx * math.pi / 4; ox_, oy_ = (idx % 4) * 32, (idx // 4) * 32
+            for y in range(32):
+                for x in range(32):
+                    dx, dy = (x - 15.5) / 11.5, (y - 15.5) / 11.5; r2 = dx * dx + dy * dy
+                    if r2 <= 1:
+                        nz = math.sqrt(1 - r2); lit = dx * math.sin(ang) + nz * math.cos(ang) > 0
+                        t = 0.55 + 0.4 * nz
+                        if mstyle == "craters" and _hash(x // 4, y // 4, i) < 0.22: t -= 0.25
+                        if mstyle == "dots" and (x % 5 == 2 and y % 5 == 2): t += 0.3
+                        moon.putpixel((ox_ + x, oy_ + y), (ramp_color(mr, t) + (255,)) if lit else (scale_c(mr[0], 1.0) + (60,)))
+            if mstyle == "ring":
+                md = ImageDraw.Draw(moon); md.ellipse((ox_ + 1, oy_ + 11, ox_ + 30, oy_ + 21), outline=mr[3] + (230,), width=1)
+        sk.save_png(f"{A}/textures/environment/moon_phases.png", moon)
+        cv = canvas((14, 16, 34, 255)); cv.alpha_composite(sun.resize((44, 44), Image.NEAREST), (2, 10)); cv.alpha_composite(moon.crop((0, 0, 32, 32)).resize((40, 40), Image.NEAREST), (52, 12))
+        sk.preview(cv)
+
+# ================================================================== запуск
+if os.environ.get("KS_ONLY"):
+    exec(os.environ["KS_ONLY"]); raise SystemExit(0)
 log("экипировка…")
-tool_category("sword", ["diamond_sword"], PIDS, {"diamond_sword"})
-tool_category("axe", ["diamond_axe"], PIDS[:14], {"diamond_axe"})
-tool_category("tools", ["diamond_pickaxe", "diamond_shovel", "diamond_hoe"], PIDS[:14], {"diamond_pickaxe", "diamond_shovel", "diamond_hoe"})
-mace_category(PIDS[:14])
-items_category(PIDS[:14])
-armor_category("diamond", PIDS[:14])
-armor_category("netherite", PIDS[:14])
-totem_category()
+sword_category(); axe_category(); tools_category2(); mace_category2(); items_category2()
+armor_category2("diamond"); armor_category2("netherite"); totem_category2()
 log("эффекты, мир, интерфейс…")
-glint_category(PIDS[:12])
-fire_category()
-particles_category()
-grass_category()
-sky_category()
-hud_category(PIDS[:14])
-menu_category(PIDS[:14])
-inventory_category(PIDS[:14])
-font_category()
-size_category()
-n = len(os.listdir(OUT))
-log("готово, скинов:", n)
+glint_category(PIDS[:12]); fire_category(); particles_category(); grass_category(); sky_category2()
+hud_category(PIDS[:14]); menu_category(PIDS[:14]); inventory_category(PIDS[:14]); font_category(); size_category()
+log("готово, скинов:", len(os.listdir(OUT)))
