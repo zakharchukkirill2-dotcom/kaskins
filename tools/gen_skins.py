@@ -42,6 +42,9 @@ PALETTES = {  # id: (название, рампа тёмный -> светлый
  "night":   ("Ночь",       [(8, 10, 30), (18, 30, 80), (35, 60, 150), (70, 110, 215), (150, 185, 255)], (110, 160, 255)),
  "candy":   ("Карамель",   [(110, 40, 50), (200, 90, 100), (250, 150, 150), (255, 205, 185), (255, 245, 230)], (255, 200, 170)),
  "wither":  ("Иссушитель", [(5, 5, 8), (22, 22, 28), (45, 45, 55), (80, 80, 95), (140, 140, 160)], (160, 160, 190)),
+ "wood":    ("Дерево",     [(30, 16, 8), (70, 40, 18), (120, 75, 35), (175, 115, 55), (225, 170, 95)], (255, 150, 40)),
+ "abyss":   ("Бездна",     [(2, 14, 18), (6, 38, 46), (10, 70, 80), (30, 115, 120), (90, 175, 175)], (60, 220, 200)),
+ "rust":    ("Ржавчина",   [(25, 10, 10), (60, 25, 22), (110, 55, 48), (160, 95, 85), (205, 145, 135)], (255, 90, 70)),
  "neon":    ("Неон",       [(10, 40, 60), (0, 120, 160), (0, 220, 230), (120, 255, 150), (235, 255, 200)], (120, 255, 180)),
 }
 PIDS = list(PALETTES.keys())
@@ -651,17 +654,24 @@ def sword_img(spec):
         px[(x, y)] = ramp_color(gramp, 0.75) if spec.get("pommel", "ball") == "ball" else tuple(acc)
     if spec.get("pommel") == "none": px.pop((0, 15), None)
     # гарда
-    gw = {"bar": 2.4, "wings": 3.2, "round": 2.1, "none": 0.0, "cross": 3.0, "long": 3.8}.get(gkind, 2.4)
+    gw = {"bar": 2.4, "wings": 3.2, "round": 2.1, "none": 0.0, "cross": 3.0, "long": 3.8, "ornate": 2.8, "bat": 3.6}.get(gkind, 2.4)
     if gkind != "none":
         for y in range(16):
             for x in range(16):
                 s, u = su(x + 0.5, y + 0.5)
                 sc = s0 - 0.3
                 if gkind == "wings": sc += 0.8 * (abs(u) / gw) ** 1.5 * 1.4
+                if gkind == "bat": sc -= 1.8 * (abs(u) / gw) ** 1.3
                 if gkind == "round":
                     if (s - sc) ** 2 + (u * 1.0) ** 2 <= gw ** 2 * 0.45 and s - sc > -1.4: px[(x, y)] = ramp_color(gramp, 0.45 + 0.4 * (-u / gw))
                     continue
                 if abs(s - sc) <= 0.62 and abs(u) <= gw: px[(x, y)] = ramp_color(gramp, 0.5 + 0.35 * (-u / gw) + 0.1 * (1 if abs(u) < 0.5 else 0))
+    if gkind == "ornate":
+        for y in range(16):
+            for x in range(16):
+                s, u = su(x + 0.5, y + 0.5)
+                if abs(s - (s0 - 1.2)) < 0.62 and gw - 1.0 < abs(u) <= gw + 0.5: px[(x, y)] = ramp_color(gramp, 0.85)
+                if abs(s - (s0 - 0.3)) < 0.6 and abs(u) < 0.5: px[(x, y)] = tuple(acc)
     # клинок
     stripes = spec.get("stripes")
     for y in range(16):
@@ -703,7 +713,26 @@ def glove_img(pid):
     pxs = {(x, y): img.getpixel((x, y)) for x in range(16) for y in range(16) if img.getpixel((x, y))[3]}
     return to_img(outline_pass(pxs, scale_c(ramp[0], 0.3)))
 
-SWORDS = [
+
+def fam(fid, name, ramp, acc, kind, **kw):
+    d = dict(id=fid, name=name, ramp=ramp, accent=acc, pommel="gem", w=3, len=18.8, blade="straight"); d.update(kind); d.update(kw); return d
+ORNATE = dict(guard="ornate", gramp="gold", grip="black")
+BAT = dict(guard="bat", gramp="wither", grip="black")
+FANG = dict(guard="bar", gramp="wood", grip="brown", blade="straight", w=4, len=16.4)
+SWORD_FAMILIES = [
+ fam("web", "Паутина", "silver", (255, 70, 70), ORNATE), fam("web_ice", "Паутина лёд", "ice", (90, 180, 255), ORNATE),
+ fam("web_ruby", "Паутина рубин", "blood", (255, 60, 60), ORNATE), fam("web_night", "Паутина ночь", "violet", (190, 120, 255), ORNATE),
+ fam("web_mint", "Паутина мята", "mint", (120, 255, 210), ORNATE), fam("web_coal", "Паутина уголь", "wither", (240, 240, 255), ORNATE),
+ fam("web_gold", "Паутина золото", "gold", (255, 230, 120), ORNATE),
+ fam("guard", "Страж", "rust", (255, 90, 70), BAT), fam("guard_ice", "Страж лёд", "ice", (90, 190, 255), BAT),
+ fam("guard_night", "Страж ночь", "violet", (200, 130, 255), BAT), fam("guard_mint", "Страж мята", "mint", (100, 255, 200), BAT),
+ fam("guard_fire", "Страж огонь", "ember", (255, 160, 40), BAT), fam("guard_steel", "Страж сталь", "silver", (255, 255, 255), BAT),
+ fam("abyss", "Бездна", "abyss", (60, 230, 200), BAT, gramp="abyss", w=4), fam("abyss_ice", "Бездна лёд", "night", (90, 160, 255), BAT, gramp="night", w=4),
+ fam("abyss_coal", "Бездна уголь", "wither", (200, 200, 230), BAT, gramp="void", w=4),
+ fam("fang", "Клык", "wood", (255, 150, 40), FANG, runes=True), fam("fang_fire", "Клык огонь", "wood", (255, 120, 20), FANG, glow=True),
+ fam("fang_ice", "Клык лёд", "wood", (110, 200, 255), FANG, runes=True),
+]
+SWORDS_EXTRA = [
  dict(id="katana", name="Катана", ramp="silver", blade="katana", w=2, guard="round", gramp="gold", grip="black"),
  dict(id="rapier", name="Рапира", ramp="silver", blade="thin", w=2, guard="round", gramp="gold", grip="red", len=18.8),
  dict(id="claymore", name="Клеймор", ramp="silver", blade="straight", w=4, guard="bar", gramp="wither", grip="brown", len=17.6),
@@ -729,6 +758,7 @@ SWORDS = [
  dict(id="night", name="Ночной клинок", ramp="night", blade="straight", w=3, guard="wings", gramp="silver", grip="blue", glow=True, accent=(130, 170, 255)),
  dict(id="glove", name="Перчатка", special="glove", ramp="blood"),
 ]
+SWORDS = SWORD_FAMILIES + SWORDS_EXTRA
 TIERS = ("wooden", "stone", "iron", "golden", "diamond", "netherite")
 
 def sword_category():
